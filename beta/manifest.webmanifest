@@ -1,0 +1,9 @@
+{
+ "name": "Shanghai — mes adresses",
+ "short_name": "Shanghai",
+ "start_url": "./",
+ "display": "standalone",
+ "background_color": "#f2f0eb",
+ "theme_color": "#d92d20",
+ "lang": "fr"
+}
