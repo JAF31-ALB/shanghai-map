@@ -3,11 +3,11 @@ const Q=[{"id": 0, "prec": "a", "lat": 31.22607, "lng": 121.44139, "qs": [["cn",
 const K=Math.cos(31.22*Math.PI/180),dist=(a,b,c,d)=>Math.round(Math.hypot((a-c)*111195,(b-d)*111195*K));
 const VB='&viewbox=121.36,31.30,121.58,31.14&bounded=1&format=jsonv2&limit=1&accept-language=en';
 const out=[],sl=ms=>new Promise(r=>setTimeout(r,ms));const o=document.getElementById('o');
-(async()=>{let n=0;for(const q of Q){let poi=false;for(const [k,v] of q.qs){if(k==='nm'&&poi)continue;n++;
- try{const r=await fetch('https://nominatim.openstreetmap.org/search?q='+encodeURIComponent(v)+VB);const j=await r.json();
+(async()=>{let n=0;var bad=0;for(const q of Q){let poi=false;for(const [k,v] of q.qs){if(k==='nm'&&poi)continue;n++;
+ try{let j=null;for(let t=0;t<4&&j===null;t++){try{const r=await fetch('https://nominatim.openstreetmap.org/search?q='+encodeURIComponent(v)+VB);if(r.ok)j=await r.json();else{bad++;await sl(4000*(t+1))}}catch(e){bad++;await sl(4000*(t+1))}}if(j===null)throw 'gave up';
   if(j.length){const x=j[0],la=+x.lat,lo=+x.lon,c=x.category+':'+x.type;if(x.category!=='highway'&&x.category!=='place'&&x.category!=='boundary')poi=true;
    out.push([q.id,k,q.lat!=null?dist(la,lo,q.lat,q.lng):'',la.toFixed(5),lo.toFixed(5),c,(x.name||'').slice(0,28),x.display_name.split(',').slice(0,3).join(',').slice(0,48)].join('|'))}
   else out.push(q.id+'|'+k+'|-')}catch(e){out.push(q.id+'|'+k+'|ERR '+e)}
- o.textContent='running '+n+'\n'+out.slice(-3).join('\n');await sl(1100)}}
+ o.textContent='running '+n+' retries '+bad+'\n'+out.slice(-3).join('\n');await sl(1500)}}
  o.textContent='DONE\n'+out.join('\n')})();
 </script></body></html>
