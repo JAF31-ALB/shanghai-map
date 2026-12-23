@@ -449,7 +449,17 @@ let W=innerWidth,Hh=innerHeight;const H_=()=>Hh;
 const ML=window.maplibregl,LMK=new Set([7,13,11,105,16,14,4,6,23,17,96,110]);
 const RM=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const isDark=()=>{const t=document.documentElement.dataset.theme;return t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)};
-const STY={light:['https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json','https://tiles.openfreemap.org/styles/liberty'],dark:['https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json','https://tiles.openfreemap.org/styles/dark']};
+// Amap (高德) affiche en GCJ-02 : on convertit les coordonnées WGS-84 (GPS, OSM) au moment de dessiner
+const GC=(()=>{const A=6378245,EE=.00669342162296594323,PI=Math.PI;
+function tl(x,y){let r=-100+2*x+3*y+.2*y*y+.1*x*y+.2*Math.sqrt(Math.abs(x));r+=(20*Math.sin(6*x*PI)+20*Math.sin(2*x*PI))*2/3;r+=(20*Math.sin(y*PI)+40*Math.sin(y/3*PI))*2/3;r+=(160*Math.sin(y/12*PI)+320*Math.sin(y*PI/30))*2/3;return r}
+function tg(x,y){let r=300+x+2*y+.1*x*x+.1*x*y+.1*Math.sqrt(Math.abs(x));r+=(20*Math.sin(6*x*PI)+20*Math.sin(2*x*PI))*2/3;r+=(20*Math.sin(x*PI)+40*Math.sin(x/3*PI))*2/3;r+=(150*Math.sin(x/12*PI)+300*Math.sin(x/30*PI))*2/3;return r}
+function w2g(lat,lng){let dl=tl(lng-105,lat-35),dg=tg(lng-105,lat-35);const rl=lat/180*PI,m=1-EE*Math.sin(rl)**2,sm=Math.sqrt(m);return[lat+dl*180/((A*(1-EE))/(m*sm)*PI),lng+dg*180/(A/sm*Math.cos(rl)*PI)]}
+function g2w(lat,lng){let w=[lat,lng];for(let i=0;i<6;i++){const g=w2g(w[0],w[1]);w=[w[0]-(g[0]-lat),w[1]-(g[1]-lng)]}return w}
+return{w2g,g2w}})();
+const AM=()=>styleTry===0,toMap=(lat,lng)=>AM()?GC.w2g(lat,lng):[lat,lng],fromMap=(lat,lng)=>AM()?GC.g2w(lat,lng):[lat,lng];
+const AMAP=d=>({version:8,sources:{amap:{type:'raster',tiles:[1,2,3,4].map(n=>`https://webrd0${n}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}`),tileSize:256,minzoom:3,maxzoom:18,attribution:'© 高德地图 AutoNavi'}},
+  layers:[{id:'bg',type:'background',paint:{'background-color':d?'#1e2228':'#f7f5f0'}},{id:'amap',type:'raster',source:'amap',paint:d?{'raster-brightness-min':.92,'raster-brightness-max':.08,'raster-hue-rotate':180,'raster-saturation':-.3}:{}}]});
+const STY={light:[AMAP(false),'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json','https://tiles.openfreemap.org/styles/liberty'],dark:[AMAP(true),'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json','https://tiles.openfreemap.org/styles/dark']};
 const BLANK=d=>({version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':d?'#1e2228':'#f2f0eb'}}]});
 const ZK=78271.517*Math.cos(31.22*Math.PI/180),zOf=s=>Math.log2(s*ZK);
 let map=null,styleTry=0,curDark=isDark(),font=null,loadT=0;
@@ -473,14 +483,14 @@ function makeImg(id){if(!map||map.hasImage(id))return;const R=2,cv=document.crea
   const d=c.getImageData(0,0,cv.width,cv.height);map.addImage(id,{width:cv.width,height:cv.height,data:d.data},{pixelRatio:R})}
 const pimg=(p,big)=>`${big?'s':'p'}-${p.cat}-${p.prec==='a'?1:0}-${S.done.has(p.id)?1:0}-${S.fav.has(p.id)?1:0}`;
 const FC=f=>({type:'FeatureCollection',features:f});
-const pt=(lng,lat,pr)=>({type:'Feature',geometry:{type:'Point',coordinates:[lng,lat]},properties:pr||{}});
-function circ(lat,lng,m){const k=[];for(let i=0;i<=48;i++){const a=i/48*2*Math.PI;k.push([lng+m*Math.cos(a)/KX,lat+m*Math.sin(a)/KY])}return{type:'Feature',geometry:{type:'Polygon',coordinates:[k]},properties:{}}}
+const pt=(lng,lat,pr)=>{const g=toMap(lat,lng);return{type:'Feature',geometry:{type:'Point',coordinates:[g[1],g[0]]},properties:pr||{}}};
+function circ(lat,lng,m){[lat,lng]=toMap(lat,lng);const k=[];for(let i=0;i<=48;i++){const a=i/48*2*Math.PI;k.push([lng+m*Math.cos(a)/KX,lat+m*Math.sin(a)/KY])}return{type:'Feature',geometry:{type:'Polygon',coordinates:[k]},properties:{}}}
 function addLayers(){
   clearTimeout(loadT);$('map-warn').hidden=styleTry>=STY.light.length?false:true;
   const st=map.getStyle();font=null;for(const l of st.layers)if(l.type==='symbol'&&l.layout&&Array.isArray(l.layout['text-font'])){font=l.layout['text-font'];break}
   const ink=curDark?'#f4f4f5':'#121316',halo=curDark?'rgba(27,30,35,.92)':'rgba(255,255,255,.95)',muted=curDark?'#a5a8b0':'#5b5e66';
   const src=(id,o)=>{if(!map.getSource(id))map.addSource(id,o)},lay=o=>{if(!map.getLayer(o.id))map.addLayer(o)};
-  src('metro',{type:'geojson',data:FC(LN.flatMap(l=>l.p.map(path=>({type:'Feature',geometry:{type:'LineString',coordinates:path.map(i=>[ST[i].lng,ST[i].lat])},properties:{c:l.c}}))))});
+  src('metro',{type:'geojson',data:FC(LN.flatMap(l=>l.p.map(path=>({type:'Feature',geometry:{type:'LineString',coordinates:path.map(i=>{const g=toMap(ST[i].lat,ST[i].lng);return[g[1],g[0]]})},properties:{c:l.c}}))))});
   src('st',{type:'geojson',data:FC(ST.map(s=>pt(s.lng,s.lat,{n:s.en})))});
   for(const k of['pins','lmk','sel','hotel','me','acc'])src(k,k==='pins'?{type:'geojson',data:FC([]),cluster:true,clusterRadius:38,clusterMaxZoom:14}:{type:'geojson',data:FC([])});
   lay({id:'metro',type:'line',source:'metro',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','c'],'line-opacity':.7,'line-width':['interpolate',['linear'],['zoom'],10,1.4,13,2.6,16,4.5]}});
@@ -506,7 +516,7 @@ function sync(){raf=0;if(!map||!map.getSource('pins'))return;
   const sp=S.sel!=null?placeById(S.sel):null;map.getSource('sel').setData(FC(sp&&sp.lat!=null?[pt(sp.lng,sp.lat,{id:sp.id,img:S.sel==='h'?'hotel':pimg(sp,true),n:enName(sp)})]:[]));
   const me=S.pos.kind==='gps'&&gpsFix?gpsFix:S.pos.kind!=='hotel'?S.pos:null;
   map.getSource('me').setData(FC(me?[pt(me.lng,me.lat)]:[]));map.getSource('acc').setData(FC(me&&me.acc>15?[circ(me.lat,me.lng,me.acc)]:[]))}
-function flyTo(lat,lng,s){if(!map)return;const sh=sheet.getBoundingClientRect().height;map.easeTo({center:[lng,lat],zoom:zOf(s),padding:{top:56+safe.t,bottom:Math.min(sh,Hh*.72),left:0,right:0},duration:RM()?0:450})}
+function flyTo(lat,lng,s){if(!map)return;const sh=sheet.getBoundingClientRect().height;const g=toMap(lat,lng);map.easeTo({center:[g[1],g[0]],zoom:zOf(s),padding:{top:56+safe.t,bottom:Math.min(sh,Hh*.72),left:0,right:0},duration:RM()?0:450})}
 function zoomAt(f){map&&map.easeTo({zoom:map.getZoom()+Math.log2(f),duration:RM()?0:250})}
 function mapFail(){$('map-warn').hidden=false}
 function setStyleFor(d){styleTry=0;map.setStyle(STY[d?'dark':'light'][0]);armLoad()}
@@ -519,10 +529,12 @@ function initMap(){
   map.addControl(new ML.AttributionControl({compact:true}),'top-left');map.addControl(new ML.ScaleControl({maxWidth:90,unit:'metric'}),'top-left');
   armLoad();
   map.on('error',e=>{const m=String(e&&e.error&&(e.error.message||e.error.status)||'');if(!map.isStyleLoaded()&&/fetch|style|40|50|NetworkError|Load failed/i.test(m)){clearTimeout(loadT);nextStyle()}});
+  let amOk=false,amErr=0;map.on('sourcedata',e=>{if(e.sourceId==='amap'&&e.tile&&e.isSourceLoaded!==undefined)amOk=true});
+  map.on('error',e=>{if(e.sourceId==='amap'&&!amOk&&++amErr>8&&styleTry===0){clearTimeout(loadT);nextStyle()}});
   map.on('style.load',addLayers);
   map.on('styleimagemissing',e=>makeImg(e.id));
   map.on('click',e=>{
-    if(S.pick){setPos({label:'ma position (posée sur la carte)',kind:'tap',lat:e.lngLat.lat,lng:e.lngLat.lng});S.pick=false;$('pickbar').classList.remove('on');setSheet('mid');tab('lieux');return}
+    if(S.pick){const w=fromMap(e.lngLat.lat,e.lngLat.lng);setPos({label:'ma position (posée sur la carte)',kind:'tap',lat:w[0],lng:w[1]});S.pick=false;$('pickbar').classList.remove('on');setSheet('mid');tab('lieux');return}
     const ls=['sel','hotel','lmk','pin','clusters'].filter(l=>map.getLayer(l)),p=e.point,f=map.queryRenderedFeatures([[p.x-16,p.y-16],[p.x+16,p.y+16]],{layers:ls});if(!f.length)return;
     f.sort((a,b)=>ls.indexOf(a.layer.id)-ls.indexOf(b.layer.id));const g=f[0];
     if(g.layer.id==='sel')return;

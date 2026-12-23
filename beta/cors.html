@@ -1,4 +1,0 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><title>t</title></head><body><pre id="o">…</pre><script>
-const o=document.getElementById('o'),L=[];const c=document.createElement('canvas');L.push('webgl '+!!(c.getContext('webgl2')||c.getContext('webgl')));
-fetch('https://webrd01.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x=27441&y=13396&z=15').then(r=>r.blob().then(b=>L.push('amap cors OK '+r.status+' '+b.size+' '+b.type))).catch(e=>L.push('amap cors FAIL '+e)).finally(()=>o.textContent=L.join('\n'));
-</script></body></html>
